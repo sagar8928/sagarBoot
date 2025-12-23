@@ -1,7 +1,6 @@
-import Bot from '../models/bot.model.js';
-import User from '../models/user.model.js';
+import Message from '../models/message.model.js';
 
-export const Message = async (req, res) => {
+export const sendMessage = async (req, res) => {
   try {
     const { text } = req.body;
 
@@ -9,7 +8,8 @@ export const Message = async (req, res) => {
       return res.status(400).json({ error: 'Message cannot be empty' });
     }
 
-    const user = await User.create({
+    const userMessage = await Message.create({
+      userId: req.userId,
       sender: 'user',
       text,
     });
@@ -25,19 +25,32 @@ export const Message = async (req, res) => {
       'do you have dark mode?':
         'Yes. Toggle it from Settings → Appearance → Dark Mode.',
       'get me customer support.':
-        'Sure. Tell me your issue and I’ll connect you to the support team.',
+        'Sure. Tell me your issue and I will connect you to the support team.',
+      'how do i reset my password?':
+        'Click Forgot Password on the login screen and follow the instructions sent to your email.',
+
+      'i forgot my email':
+        'Please contact customer support with your registered phone number for verification.',
+
+      'can i change my email address?':
+        'Yes. Go to Settings → Account → Email and update your new email address.',
+
+      'how do i delete my account?':
+        'Go to Settings → Account → Delete Account. This action is permanent.',
     };
 
     const normalizedText = text.toLowerCase().trim();
     const botResponse =
       botResponses[normalizedText] || "Sorry , I don't understand";
 
-    const bot = await Bot.create({
+    const botMessage = await Message.create({
+      userId: req.userId,
+      sender: 'bot',
       text: botResponse,
     });
     return res.status(200).json({
-      userMessage: user.text,
-      botMessage: bot.text,
+      userMessage: userMessage.text,
+      botMessage: botMessage.text,
     });
   } catch (error) {
     console.log('Error in message controller', error);

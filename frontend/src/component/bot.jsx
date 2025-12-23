@@ -1,107 +1,165 @@
-import { useState } from 'react';
-import axios from 'axios';
+import { useState, useEffect, useRef } from 'react';
 import { FaUserCircle } from 'react-icons/fa';
-import { useRef } from 'react';
-import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import api from '../service/api.js';
 
 function Bot() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [openMenu, setOpenMenu] = useState(false);
+
   const messagesEndRef = useRef(null);
+  const navigate = useNavigate();
+
+  const isAuthenticated = Boolean(localStorage.getItem('token'));
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, loading]);
 
-  const handleSendMessage = async () => {
-    if (!input.trim()) return;
-    setLoading(true);
+  useEffect(() => {
+    const close = () => setOpenMenu(false);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, []);
 
-    try {
-      const res = await axios.post('http://localhost:4002/bot/v1/message', {
-        text: input,
-      });
+  const sendMessage = async () => {
+    if (!input.trim() || loading) return;
 
-      if (res.status === 200) {
-        setMessages((prev) => [
-          ...prev,
-          { text: res.data.userMessage, sender: 'user' },
-          { text: res.data.botMessage, sender: 'bot' },
-        ]);
-      }
-      console.log(res.data);
-    } catch (error) {
-      console.log('Error:', error);
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
     }
 
+    const text = input.trim();
     setInput('');
-    setLoading(false);
+    setLoading(true);
+
+    setMessages((prev) => [...prev, { text, sender: 'user' }]);
+
+    try {
+      const { data } = await api.post('/api/chat/message', { text });
+
+      setMessages((prev) => [
+        ...prev,
+        { text: data.botMessage, sender: 'bot' },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        { text: err || 'Bot error', sender: 'bot' },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   };
-  const handleKeyPress = (e) => {
-    if (e.key === 'Enter') handleSendMessage();
+
+  const logout = () => {
+    localStorage.removeItem('token');
+    navigate('/login');
   };
 
   return (
     <div className="flex flex-col min-h-screen bg-[#0d0d0d] text-white">
-      {/* navbar & header  */}
-      <header className="fixed top-0 left-0 w-full border-b border-gray-800 bg-[#0d0d0d] z-10">
-        <div className="container max-auto flex justify-between items-center px-6 py-4">
-          <h1 className="text-lg font-bold">SagarBoot</h1>
-          <FaUserCircle size={30} className="cursor-pointer" />
+      {/* HEADER */}
+      <header className="fixed w-full top-0 border-b border-gray-800 bg-[#0d0d0d] z-10">
+        <div className="flex justify-between items-center px-6 py-4 relative">
+          <h1 className="font-bold">SagarBot</h1>
+
+          <div className="relative">
+            <FaUserCircle
+              size={30}
+              className="cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenMenu((p) => !p);
+              }}
+            />
+
+            {openMenu && (
+              <div className="absolute right-0 mt-2 bg-gray-900 border border-gray-700 rounded w-36">
+                {!isAuthenticated ? (
+                  <>
+                    <button
+                      onClick={() => navigate('/login')}
+                      className="block w-full px-4 py-2 hover:bg-gray-800 text-left"
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      onClick={() => navigate('/register')}
+                      className="block w-full px-4 py-2 hover:bg-gray-800 text-left"
+                    >
+                      Sign Up
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={logout}
+                    className="block w-full px-4 py-2 text-red-400 hover:bg-gray-800 text-left"
+                  >
+                    Logout
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/*main body */}
-      <main className="flex-1 overflow-y-auto pt-20 pb-24 flex items-center justify-center ">
-        <div className="w-full max-w-4xl mx-auto px-4 flex flex-col space-y-3">
-          {messages.length === 0 ? (
-            <div className="text-center text-gray-400 text-lg">
-              Hii, i am {''}
-              <span className="text-green-500 font-semibold">SagarBoot</span>
-            </div>
-          ) : (
-            <>
-              {messages.map((msg, idx) => (
-                <div
-                  key={idx}
-                  className={`px-4 py-2 rounded-xl max-w-[75%] ${
-                    msg.sender === 'user'
-                      ? 'bg-blue-600 text-white self-end'
-                      : 'bg-gray-800 text-gray-100 self-start'
-                  }`}
-                >
-                  {msg.text}
-                </div>
-              ))}
-              {loading && (
-                <div className="bg-gray-700 text-gray-300 px-4 py-2 rounded-xl max-w-[60%] self-start">
-                  Bot is typing...
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </>
+      {/* CHAT */}
+      <main className="flex-1 pt-20 pb-24 overflow-y-auto">
+        <div className="max-w-4xl mx-auto px-4 flex flex-col gap-3">
+          {messages.length === 0 && (
+            <p className="text-center text-gray-400">
+              Hi, I'm <span className="text-green-500">SagarBot</span>
+            </p>
           )}
+
+          {messages.map((m, i) => (
+            <div
+              key={i}
+              className={`px-4 py-2 rounded-xl max-w-[70%] ${
+                m.sender === 'user'
+                  ? 'bg-blue-600 self-end'
+                  : 'bg-gray-800 self-start'
+              }`}
+            >
+              {m.text}
+            </div>
+          ))}
+
+          {loading && (
+            <div className="bg-gray-700 px-4 py-2 rounded-xl self-start">
+              Bot typing...
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
         </div>
       </main>
 
-      {/*footer and chatbox */}
-      <footer className="fixed bottom-0 left-0 w-full border-t border-gray-800 bg-[#0d0d0d] z-10">
-        <div className="max-w-4xl mx-auto flex justify-center px-4 py-3">
-          <div className="w-full max-w-2xl flex bg-gray-900 rounded-full px-4 py-2 shadow-lg">
+      {/* INPUT */}
+      <footer className="fixed bottom-0 w-full border-t border-gray-800 bg-[#0d0d0d]">
+        <div className="max-w-4xl mx-auto px-4 py-3">
+          <div className="flex bg-gray-900 rounded-full px-4 py-2">
             <input
-              type="text"
-              className="flex-1 bg-transparent outline-none text-white placeholder-gray-400 px-2"
-              placeholder="Ask SagarBoot..."
+              className="flex-1 bg-transparent outline-none"
+              placeholder={
+                isAuthenticated ? 'Ask something...' : 'Login to chat'
+              }
               value={input}
+              disabled={!isAuthenticated}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyPress}
+              onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
             />
             <button
-              onClick={handleSendMessage}
-              className="bg-green-600 hover:bg-green-700 px-4 py-1 rounded-full text-white font-medium transition-colors"
+              onClick={sendMessage}
+              disabled={!isAuthenticated}
+              className="bg-green-600 px-4 py-1 rounded-full disabled:opacity-50"
             >
-              send
+              Send
             </button>
           </div>
         </div>
